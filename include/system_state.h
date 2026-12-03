@@ -27,7 +27,7 @@ struct OutputState {
 };
 
 struct SystemState {
-  SystemMode mode = SystemMode::AUTO;
+  SystemMode mode = SystemMode::SAFE;
   LivestockType profile = LivestockType::CHICKEN;
   SensorData sensors;
   OutputState outputs;

@@ -4,6 +4,8 @@
 #include "app_config.h"
 #include "mqtt_service.h"
 #include "livestock_profile.h"
+#include "control_manager.h"
+#include "pins.h"
 
 static WiFiClient espClient;
 static PubSubClient client(espClient);
@@ -22,11 +24,25 @@ static void callback(char* topic, byte* payload, unsigned int length) {
 
   if (t == MQTT_TOPIC_CMD_MODE) {
     p.toUpperCase();
-    if (p == "AUTO") gState->mode = SystemMode::AUTO;
+    if (p == "AUTO") {
+#if DC812_AUTO_ENABLED
+      gState->mode = SystemMode::AUTO;
+#else
+      Serial.println("[WARN] AUTO disabled until DC812 sensors and safety are commissioned");
+#endif
+    }
     else if (p == "MANUAL") gState->mode = SystemMode::MANUAL;
-    else gState->mode = SystemMode::SAFE;
+    else if (p == "SAFE") {
+      gState->mode = SystemMode::SAFE;
+      gState->outputs = OutputState{};
+      applyOutputs(gState->outputs);
+    } else {
+      Serial.println("[WARN] Invalid mode command");
+    }
   } else if (t == MQTT_TOPIC_CMD_PROFILE) {
     gState->profile = profileFromString(p);
+  } else if (gState->mode != SystemMode::MANUAL) {
+    Serial.println("[WARN] Relay commands require MANUAL mode");
   } else if (t == MQTT_TOPIC_CMD_FAN) handleSetBool(gState->outputs.fan, p);
   else if (t == MQTT_TOPIC_CMD_EXHAUST) handleSetBool(gState->outputs.exhaust, p);
   else if (t == MQTT_TOPIC_CMD_HEATER) handleSetBool(gState->outputs.heater, p);
@@ -61,6 +77,17 @@ static void reconnectIfNeeded(SystemState& state) {
   if (client.connect(MQTT_CLIENT_ID, MQTT_USER, MQTT_PASSWORD, MQTT_TOPIC_STATUS, 1, true, "offline")) {
     gState = &state;
     client.publish(MQTT_TOPIC_STATUS, "online", true);
+    if (!client.publish(MQTT_TOPIC_TELEMETRY_NH3, "", true))
+      Serial.println("[WARN] Could not clear retained NH3 reading");
+    if (!client.publish(MQTT_TOPIC_TELEMETRY_CO2, "", true))
+      Serial.println("[WARN] Could not clear retained CO2 reading");
+    if (!client.publish(MQTT_TOPIC_TELEMETRY_H2S, "", true))
+      Serial.println("[WARN] Could not clear retained H2S reading");
+#if !HX711_ENABLED
+    if (!client.publish(MQTT_TOPIC_TELEMETRY_FEED_WEIGHT, "", true)) {
+      Serial.println("[WARN] Could not clear retained HX711 reading");
+    }
+#endif
     subscribeTopics();
   }
 }
@@ -77,11 +104,10 @@ void mqttPublishState(const SystemState& s) {
 
   client.publish(MQTT_TOPIC_TELEMETRY_TEMP, String(s.sensors.temperature, 2).c_str(), true);
   client.publish(MQTT_TOPIC_TELEMETRY_HUMIDITY, String(s.sensors.humidity, 2).c_str(), true);
-  client.publish(MQTT_TOPIC_TELEMETRY_NH3, String(s.sensors.nh3, 2).c_str(), true);
-  client.publish(MQTT_TOPIC_TELEMETRY_CO2, String(s.sensors.co2, 2).c_str(), true);
-  client.publish(MQTT_TOPIC_TELEMETRY_H2S, String(s.sensors.h2s, 2).c_str(), true);
   client.publish(MQTT_TOPIC_TELEMETRY_WATER_LEVEL, String(s.sensors.waterLevel, 2).c_str(), true);
+#if HX711_ENABLED
   client.publish(MQTT_TOPIC_TELEMETRY_FEED_WEIGHT, String(s.sensors.feedWeight, 2).c_str(), true);
+#endif
 
   client.publish(MQTT_TOPIC_STATE_FAN, s.outputs.fan ? "ON":"OFF", true);
   client.publish(MQTT_TOPIC_STATE_EXHAUST, s.outputs.exhaust ? "ON":"OFF", true);
