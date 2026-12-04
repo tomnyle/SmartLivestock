@@ -33,23 +33,48 @@ board's opto-isolated inputs are not used in this firmware.
 
 ## Sensors and commissioning
 
-The original sensor GPIO assignments are retained but are **not verified on
-the DC812**: SHT31 I2C SDA/SCL GPIO21/22, DS18B20 GPIO4, water-level GPIO34.
-Confirm availability, sensor voltage and wiring on the actual board. GPIO34 is
-an ESP32 input, not an opto-isolated input terminal, and requires appropriate
-external signal conditioning.
+Sensor connections in this firmware:
+
+| Sensor | Interface / GPIO | State and limitations |
+| --- | --- | --- |
+| SHT31 | I2C SDA/SCL GPIO21/22, address 0x44 | Temperature and humidity |
+| DS18B20 | 1-Wire GPIO4 | Water temperature |
+| Water level module | Digital output GPIO34 | Binary low/ok indication, not a continuous level |
+| MQ-137 ammonia module | AO → GPIO35 via divider | Publish module voltage only; no calibrated ppm |
+| MQ-136 H2S module | AO → GPIO39 via divider | Publish module voltage only; no calibrated ppm |
+| MH-Z19B CO2 | UART2 RX GPIO16, TX GPIO17 | UART 9600, checked frame checksum, ppm |
+| HX711 + load cell | Configurable, disabled by default | Needs verified spare GPIOs, load-cell wiring and calibration |
+
+These are firmware assignments, not confirmation that each pin/header is
+available on your particular DC812 revision. Confirm the board's exposed pads
+before wiring. GPIO34 has no internal pull-up; use external signal conditioning
+and keep all ESP32 inputs within 3.3 V. The water sensor output level/polarity
+must be checked and `WATER_LEVEL_LOW_ACTIVE_LEVEL` configured accordingly.
+
+MQ analog outputs may reach 5 V. Use a divider with a 15 kOhm upper resistor
+(module AO to ADC) and a 20 kOhm lower resistor (ADC to GND), with common
+ground; the firmware converts the divided voltage back to module voltage. Power
+the MQ heater/module from a suitable 5 V supply, not an ESP32 GPIO. MQ sensors
+need at least 48 hours initial burn-in. Voltage is not a gas concentration:
+ppm needs the specific sensor/module load resistance and calibration against
+known gas, so the firmware deliberately clears/does not publish NH3 or H2S ppm.
+
+Power MH-Z19B from its specified 5 V supply and connect sensor TX to ESP RX and
+sensor RX to ESP TX. Confirm the UART logic levels for the exact module; use
+level shifting if its TX can exceed 3.3 V. GPIO16/17 are solder-pad UART pins
+reported on a related X4 board, not confirmed for this DC812 X8 revision.
 
 HX711 is disabled by default: its former SCK GPIO33 conflicts with relay data.
-Only after checking a wiring diagram, define `PIN_HX711_DOUT` and
-`PIN_HX711_SCK` in `include/pins.h` and change `HX711_ENABLED` to `1`.
-Pin validation rejects the relay bus and configured sensors but cannot prove a
-pin is exposed or electrically suitable on this board. Calibrate the HX711
-scale and tare procedure before using its readings.
+The supplied image identifies the HX711 board but not the load-cell capacity,
+wire arrangement, or available DC812 pins. After confirming those details,
+define `PIN_HX711_DOUT` and `PIN_HX711_SCK`, set `HX711_ENABLED` to `1`, and set
+`HX711_CALIBRATION_FACTOR` in `include/app_config.h`. Calibrate with known
+weights and verify tare before relying on feed-weight readings.
 
-NH3, CO2 and H2S sensors are not implemented; old retained gas readings are
-cleared on connection and no gas values are published. DS18B20 is read but its
-value is not published. Sensor fault
-handling and automatic livestock control are not commissioned. Therefore
+NH3 and H2S are reported only as raw module voltage until calibrated. The MH-Z19B
+is read using UART and CO2 values are reported in ppm. Sensor disconnect/fault
+detection is limited; MQ voltage alone does not establish a valid gas reading.
+Automatic livestock control is not commissioned. Therefore
 `DC812_AUTO_ENABLED` defaults to `0`: `AUTO` commands are rejected. Do not
 enable it or connect real livestock equipment until sensor failure handling,
 gas sensors, interlocks and independent safeguards have been implemented and
@@ -65,8 +90,9 @@ particular board.
 
 ## Build
 
-Set Wi-Fi and MQTT configuration in `include/app_config.h`, without committing
-credentials. Rotate credentials previously stored in the repository.
+Copy `include/secrets.example.h` to `include/secrets.h` and enter Wi-Fi/MQTT
+settings there. Do not commit credentials. Rotate credentials previously
+stored in the repository.
 
 ```sh
 pio run -e esp32dev
@@ -80,4 +106,20 @@ Host relay mapping test:
 g++ -std=c++11 -Wall -Wextra -Werror -Itest/host -Iinclude \
   test/host/control_test.cpp src/control_manager.cpp -o /tmp/livestock-control-test
 /tmp/livestock-control-test
+```
+
+MH-Z19B protocol and MQ divider calculation test:
+
+```sh
+g++ -std=c++11 -Wall -Wextra -Werror -Iinclude \
+  test/host/sensor_protocol_test.cpp -o /tmp/livestock-sensor-test
+/tmp/livestock-sensor-test
+```
+
+Automatic-rule sensor interlock test:
+
+```sh
+g++ -std=c++11 -Wall -Wextra -Werror -Itest/host -Iinclude \
+  test/host/rule_engine_test.cpp src/rule_engine.cpp -o /tmp/livestock-rule-test
+/tmp/livestock-rule-test
 ```

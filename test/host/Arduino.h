@@ -8,6 +8,10 @@
 #define INPUT 0
 #define OUTPUT 1
 #define MSBFIRST 1
+#define LOW 0
+#define HIGH 1
+
+class String;
 
 void pinMode(uint8_t pin, uint8_t mode);
 void digitalWrite(uint8_t pin, uint8_t value);

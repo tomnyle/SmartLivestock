@@ -22,12 +22,16 @@
 #define PIN_I2C_SCL 22
 #define PIN_ONEWIRE 4
 #define PIN_WATER_LEVEL_LOW 34
+#define PIN_MQ137_AO 35
+#define PIN_MQ136_AO 39
+#define PIN_MHZ19B_RX 16
+#define PIN_MHZ19B_TX 17
 
 // Automatic livestock control is not commissioned for this board.
 #define DC812_AUTO_ENABLED 0
 
-// The old HX711 SCK pin (GPIO33) belongs to the relay bus on the DC812.
-// Enable only after defining verified, non-conflicting DOUT and SCK pins.
+// GPIO16/17 solder pads are reported on related X4 boards; their accessibility
+// on the X8/DC812 revision has not been verified.
 #define HX711_ENABLED 0
 #if HX711_ENABLED
 #if !defined(PIN_HX711_DOUT) || !defined(PIN_HX711_SCK)
@@ -37,7 +41,9 @@
                               (pin) == PIN_SHIFT_CLOCK || (pin) == PIN_RELAY_DATA || \
                               (pin) == PIN_INPUT_DATA || (pin) == PIN_I2C_SDA || \
                               (pin) == PIN_I2C_SCL || (pin) == PIN_ONEWIRE || \
-                              (pin) == PIN_WATER_LEVEL_LOW)
+                              (pin) == PIN_WATER_LEVEL_LOW || (pin) == PIN_MQ137_AO || \
+                              (pin) == PIN_MQ136_AO || (pin) == PIN_MHZ19B_RX || \
+                              (pin) == PIN_MHZ19B_TX)
 #if X8_PIN_RESERVED(PIN_HX711_DOUT) || X8_PIN_RESERVED(PIN_HX711_SCK) || \
     PIN_HX711_DOUT == PIN_HX711_SCK || PIN_HX711_SCK >= 34
 #error "HX711 pins conflict with the board or an existing sensor, or SCK is input-only"
