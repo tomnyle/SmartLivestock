@@ -9,6 +9,7 @@ enum class LivestockType { CHICKEN, DUCK, QUAIL, PIG, COW, GOAT, RABBIT };
 struct SensorData {
   float temperature = 0.0f;
   float humidity = 0.0f;
+  bool climateValid = false;
   float nh3 = 0.0f;
   float co2 = 0.0f;
   float h2s = 0.0f;

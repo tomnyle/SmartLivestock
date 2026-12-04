@@ -5,5 +5,6 @@
 
 void controlInit();
 void applyOutputs(const OutputState& out);
+uint8_t controlReadInputs();
 
 #endif

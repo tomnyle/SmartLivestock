@@ -3,6 +3,11 @@
 
 void applyAutoRules(SystemState& state) {
   if (state.mode != SystemMode::AUTO) return;
+  if (!state.sensors.climateValid) {
+    state.outputs = OutputState{};
+    return;
+  }
+
   LivestockProfile p = getProfile(state.profile);
 
   state.outputs.fan = (state.sensors.temperature > p.maxTemp);
