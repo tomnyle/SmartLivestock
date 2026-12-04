@@ -24,9 +24,9 @@ void setup() {
   Serial.begin(115200);
   delay(300);
 
-  connectWiFi();
-  sensorInit();
   controlInit();
+  sensorInit();
+  connectWiFi();
   mqttInit();
 }
 
